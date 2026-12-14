@@ -53,7 +53,6 @@ pub fn build(b: *std.Build) void {
 
         const run_exe = b.addRunArtifact(exe);
         run_exe.step.dependOn(&install_exe.step);
-        if (b.args) |args| run_exe.addArgs(args);
         const run_step = b.step("run-" ++ example.name, "Run " ++ example.name ++ " example");
         run_step.dependOn(&run_exe.step);
 
@@ -118,12 +117,13 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(lib);
 
-    const fmt = b.addFmt(.{
-        .paths = &.{
-            "src",
-            "examples",
-        },
-    });
+    // `paths` is []const []const u8 on 0.16 and []const LazyPath on 0.17.
+    const fmt_paths: @FieldType(std.Build.Step.Fmt.Options, "paths") = blk: {
+        const Elem = @typeInfo(@FieldType(std.Build.Step.Fmt.Options, "paths")).pointer.child;
+        if (Elem == std.Build.LazyPath) break :blk &.{ b.path("src"), b.path("examples") };
+        break :blk &.{ "src", "examples" };
+    };
+    const fmt = b.addFmt(.{ .paths = fmt_paths });
     const fmt_step = b.step("fmt", "Format source code");
     fmt_step.dependOn(&fmt.step);
 }
